@@ -339,8 +339,10 @@ module "ecs_bootstrap" {
 
   management_clusters = var.management_clusters
 
-  rc_aws_account_id = var.target_account_id
-  redis_endpoint    = var.enable_rate_limit_redis ? "${module.elasticache_valkey[0].endpoint}:${module.elasticache_valkey[0].port}" : ""
+  rc_aws_account_id          = var.target_account_id
+  login_oidc_issuer_url      = one(module.regional_login_oidc[*].issuer_url)
+  login_oidc_signing_key_arn = one(module.regional_login_oidc[*].signing_key_arn)
+  redis_endpoint             = var.enable_rate_limit_redis ? "${module.elasticache_valkey[0].endpoint}:${module.elasticache_valkey[0].port}" : ""
 
   # ZOA read-only IAM DB role provisioning (runs psql during bootstrap).
   # The RC always has seaplane-db, so enable it unconditionally here. This
@@ -894,6 +896,16 @@ module "regional_oidc" {
   regional_id   = var.regional_id
   mc_ou_path    = var.mc_ou_path
   force_destroy = var.environment == "ephemeral"
+}
+
+# Issuer for AWS IAM hosted-cluster login. Separate from regional_oidc above,
+# which serves the service-account issuer.
+module "regional_login_oidc" {
+  count  = var.authz_tables == null ? 0 : 1
+  source = "../../modules/regional-login-oidc"
+
+  regional_id      = var.regional_id
+  signer_role_arns = [aws_iam_role.platform_api_authz[0].arn]
 }
 
 # =============================================================================
